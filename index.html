@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="単語カード">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#D9E1E7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17202A" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<title>単語カード</title>
+<style>
+:root{
+  --desk:#D9E1E7; --desk-2:#CBD5DD; --card:#FFFDF7; --ink:#1F2A44; --ink-2:#5A6680; --line:#B6C2CC;
+  --ok:#2F7D5B; --ng:#C2413A; --due:#C98A12; --wait:#6F9BCB; --hl:rgba(246,213,92,.9);
+  --pos-v:#E4EEF8; --pos-a:#FAE6EC; --pos-n:#FAF2D0; --pos-r:#E1F1E5;
+  --btn:#1F2A44; --btn-ink:#FFFDF7; --field:#FFFFFF;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --desk:#17202A; --desk-2:#212B37; --card:#26303D; --ink:#E8ECF2; --ink-2:#9AA6B8; --line:#3A4657;
+    --ok:#5BBE8D; --ng:#EE7A70; --due:#E8B04A; --wait:#7FA9D8; --hl:rgba(214,180,60,.5);
+    --pos-v:#22344A; --pos-a:#3A2733; --pos-n:#383223; --pos-r:#21392C;
+    --btn:#E8ECF2; --btn-ink:#17202A; --field:#1D2632;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --desk:#17202A; --desk-2:#212B37; --card:#26303D; --ink:#E8ECF2; --ink-2:#9AA6B8; --line:#3A4657;
+  --ok:#5BBE8D; --ng:#EE7A70; --due:#E8B04A; --wait:#7FA9D8; --hl:rgba(214,180,60,.5);
+  --pos-v:#22344A; --pos-a:#3A2733; --pos-n:#383223; --pos-r:#21392C;
+  --btn:#E8ECF2; --btn-ink:#17202A; --field:#1D2632;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--desk);color:var(--ink);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;
+  font-size:16px;line-height:1.6;-webkit-tap-highlight-color:transparent;
+}
+.en{font-family:ui-serif,"New York","Iowan Old Style","Palatino",Georgia,serif}
+main{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--wait);outline-offset:2px}
+h1{font-size:20px;margin:4px 2px 16px;letter-spacing:.04em}
+
+/* ring-bound vocabulary card */
+.card{position:relative;background:var(--card);border-radius:10px;padding:22px 20px 20px 46px;box-shadow:0 1px 0 var(--desk-2),0 2px 0 var(--line)}
+.card::before{content:"";position:absolute;left:16px;top:22px;width:14px;height:14px;border-radius:50%;background:var(--desk);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.card.pos-動{background:var(--pos-v)} .card.pos-形{background:var(--pos-a)} .card.pos-名{background:var(--pos-n)} .card.pos-副{background:var(--pos-r)}
+
+/* home */
+.section{margin-top:22px}
+.label{font-size:13px;color:var(--ink-2);margin:0 0 8px 2px}
+.review{display:grid;grid-template-columns:1fr auto;align-items:end;gap:6px 16px}
+.review .big{font-size:52px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.review .big small{font-size:16px;font-weight:400;margin-left:4px}
+.review .soon{grid-column:1 / -1;font-size:13px;color:var(--ink-2)}
+.review .go{border:0;border-radius:12px;background:var(--due);color:#1F2A44;font-weight:700;font-size:16px;padding:14px 20px;cursor:pointer;min-height:52px}
+.review .go:disabled{background:var(--desk-2);color:var(--ink-2);font-weight:400;cursor:default}
+.stat-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.stat-head strong{font-size:22px}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line)}
+.bar span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12px;color:var(--ink-2)}
+.legend b{font-size:15px;color:var(--ink);margin-left:4px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
+.range{display:flex;align-items:center;gap:8px}
+.range input{width:100%;min-width:0;font:inherit;font-size:18px;text-align:center;padding:10px 6px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--desk);border-color:var(--ink)}
+.seg{display:flex;background:var(--desk-2);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:8px;padding:10px 4px;font-size:14px;cursor:pointer;min-height:44px}
+.seg.tabs button{flex:auto;white-space:nowrap;font-size:13px;padding:10px 8px}
+.seg button[aria-pressed="true"]{background:var(--card);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 2px 0;font-size:15px;cursor:pointer}
+.toggle input{width:22px;height:22px;accent-color:var(--ok)}
+.primary{display:block;width:100%;border:0;border-radius:12px;background:var(--btn);color:var(--btn-ink);font-size:17px;font-weight:600;padding:16px;cursor:pointer;min-height:56px}
+.primary:disabled{opacity:.4;cursor:default}
+.ghost{display:block;width:100%;border:1px solid var(--line);background:transparent;border-radius:12px;padding:13px;font-size:15px;cursor:pointer;margin-top:10px}
+.note{font-size:13px;color:var(--ink-2);margin:8px 2px 0}
+.timeline{display:flex;flex-wrap:wrap;gap:4px 0;font-size:12px;color:var(--ink-2);margin:6px 2px 0}
+.timeline span{white-space:nowrap}
+.timeline span+span::before{content:"›";margin:0 6px;color:var(--line)}
+.empty h2{font-size:19px;margin:0 0 6px}
+.empty p{margin:0 0 16px;color:var(--ink-2);font-size:15px}
+
+/* session */
+.qtop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.quit{border:0;background:transparent;padding:8px 4px;font-size:15px;color:var(--ink-2);cursor:pointer}
+.count{font-size:14px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.progress{height:4px;background:var(--desk-2);border-radius:2px;overflow:hidden;margin-bottom:16px}
+.progress span{display:block;height:100%;background:var(--ink)}
+.flash{cursor:pointer;min-height:300px;display:flex;flex-direction:column}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink-2);gap:8px}
+.stages{display:inline-flex;gap:3px;vertical-align:middle}
+.stages i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.stages i.on{background:var(--ok)}
+.front{flex:1;display:flex;flex-direction:column;justify-content:center;padding:18px 0 8px}
+.front .word{font-size:clamp(36px,11vw,52px);line-height:1.15;font-weight:600;word-break:break-word}
+.front .ja{font-size:24px;line-height:1.45;font-weight:600}
+.back{border-top:2px dashed var(--line);margin-top:10px;padding-top:14px}
+.back .mean{font-size:22px;line-height:1.5;font-weight:600}
+.back .mean span{background:linear-gradient(transparent 58%,var(--hl) 58%)}
+.back .pos{font-size:13px;color:var(--ink-2)}
+.back .word{font-size:30px;font-weight:600;line-height:1.2}
+.hint{font-size:13px;color:var(--ink-2);text-align:center;margin-top:12px}
+.speak{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;margin-top:12px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;min-height:40px}
+.speak svg{width:18px;height:18px}
+.speak.big{font-size:17px;padding:14px 22px;align-self:center}
+.again{font-size:12px;color:var(--ng);margin-left:6px}
+.answer{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.answer button{border-radius:12px;font-size:17px;font-weight:600;padding:16px 8px;min-height:60px;cursor:pointer}
+.b-ng{border:2px solid var(--ng);background:transparent;color:var(--ng)}
+.b-ok{border:2px solid var(--ok);background:var(--ok);color:#fff}
+.answer small{display:block;font-size:11px;font-weight:400;opacity:.8}
+.next{margin-top:16px}
+
+/* results & list */
+.score{display:flex;gap:28px;margin:6px 0 4px}
+.score div{font-size:13px;color:var(--ink-2)}
+.score b{display:block;font-size:44px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:52px 1fr auto;gap:2px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rows .n{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums;grid-row:1 / span 2}
+.rows .w{font-size:20px;font-weight:600;line-height:1.2}
+.rows .m{grid-column:2;font-size:14px;color:var(--ink-2)}
+.rows .st{grid-column:3;grid-row:1;font-size:12px;white-space:nowrap;text-align:right}
+.rows .when{grid-column:3;grid-row:2;font-size:12px;color:var(--ink-2);text-align:right;white-space:nowrap}
+.rows .speak{margin:0;padding:6px 8px;grid-column:3;grid-row:1 / span 2}
+.more{margin-top:12px}
+
+/* import */
+.back-link{border:0;background:transparent;padding:8px 0;font-size:15px;color:var(--ink-2);cursor:pointer}
+h2.page{font-size:20px;margin:6px 0 12px}
+ol.steps{margin:0;padding-left:1.3em;font-size:15px}
+ol.steps li{margin-bottom:6px}
+kbd{font-family:inherit;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:.9em}
+textarea{width:100%;min-height:180px;font:inherit;font-size:14px;line-height:1.5;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);resize:vertical}
+.preview{margin-top:12px;font-size:15px}
+.preview.err{color:var(--ng)}
+.danger{color:var(--ng);border-color:var(--ng)}
+.danger.armed{background:var(--ng);color:var(--card)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);background:var(--ink);color:var(--desk);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:no-preference){
+  .progress span{transition:width .25s ease}
+  #toast{transition:opacity .2s ease}
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+"use strict";
+
+const $app = document.getElementById("app");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const POS_NAME = {"動":"動詞","形":"形容詞","名":"名詞","副":"副詞","前":"前置詞","接":"接続詞","代":"代名詞","間":"間投詞"};
+const SPEAK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+
+/* ---------- forgetting-curve schedule ----------
+   stage 0      : not memorized yet (never pressed 覚えた, or pressed 分からない)
+   stage 1..7   : waiting for the next review; INTERVALS[stage-1] days after the last 覚えた
+   stage >= 6   : 定着 (survived the 30-day review)                                        */
+const INTERVALS = [1, 3, 7, 14, 30, 60, 120];
+const MAX_STAGE = INTERVALS.length;
+const MASTER_STAGE = 6;
+function dayStart(t){ const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function addDays(t, n){ const d = new Date(dayStart(t)); d.setDate(d.getDate() + n); return d.getTime(); }
+function daysUntil(t){ return Math.round((dayStart(t) - dayStart(Date.now())) / 864e5); }
+function whenLabel(t){ const d = daysUntil(t); return d <= 0 ? "今日" : d === 1 ? "明日" : d + "日後"; }
+
+/* ---------- storage ---------- */
+const LS = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+// progress entry: [seen, stage, lapses, lastMs, dueMs]
+function migrateEntry(p){
+  if (!Array.isArray(p)) return null;
+  if (p.length >= 5) return p.slice(0, 5);
+  const [asked, streak, misses, last] = p;           // old 4-choice format
+  return streak >= 3 ? [asked, 1, misses, last, dayStart(Date.now())] : [asked, 0, misses, last, 0];
+}
+const state = {
+  words: new Map(),
+  prog: {},
+  settings: Object.assign({from:1, to:800, fmt:"en2ja", order:"num", count:20, speakOnShow:true}, LS.get("tc1.settings", {})),
+  view: "home",
+  sess: null,
+  importPreview: null, importText: "",
+  listTab: "all", listLimit: 100,
+  armed: null, notice: null, importFrom: null
+};
+if (!["num", "random"].includes(state.settings.order)) state.settings.order = "num";
+(function load(){
+  LS.get("tc1.words", []).forEach(r => { if (Array.isArray(r)) state.words.set(r[0], {n:r[0], w:r[1], p:r[2], m:r[3]}); });
+  let prog = LS.get("tc2.prog", null);
+  if (!prog){
+    prog = {};
+    const old = LS.get("tc1.prog", {}) || {};
+    for (const k in old){ const e = migrateEntry(old[k]); if (e) prog[k] = e; }
+  }
+  state.prog = prog;
+})();
+const saveWords = () => LS.set("tc1.words", [...state.words.values()].map(o => [o.n, o.w, o.p, o.m]));
+const saveProg = () => LS.set("tc2.prog", state.prog);
+const saveSettings = () => LS.set("tc1.settings", state.settings);
+
+/* ---------- card status ---------- */
+// new: never studied / learning: studied but not memorized / due: 要復習 / wait: 復習待ち / master: 定着
+function statusOf(n){
+  const p = state.prog[n];
+  if (!p || !p[1]) return p && p[0] ? "learning" : "new";
+  if (p[4] <= Date.now()) return "due";
+  return p[1] >= MASTER_STAGE ? "master" : "wait";
+}
+const STATUS = {
+  learning:{label:"覚えていない", color:"var(--ng)"},
+  new:{label:"未学習", color:"var(--line)"},
+  due:{label:"要復習", color:"var(--due)"},
+  wait:{label:"復習待ち", color:"var(--wait)"},
+  master:{label:"定着", color:"var(--ok)"}
+};
+const LIST_ORDER = {learning:0, new:1, due:2, wait:3, master:4};
+
+// returns the toast text for the press
+function markKnown(n){
+  const k = String(n), now = Date.now();
+  const p = (state.prog[k] || [0, 0, 0, 0, 0]).slice();
+  p[0]++; p[3] = now;
+  let msg;
+  if (!p[1]){ p[1] = 1; p[4] = addDays(now, INTERVALS[0]); msg = "明日また出題します"; }
+  else if (p[4] <= now){ p[1] = Math.min(p[1] + 1, MAX_STAGE); p[4] = addDays(now, INTERVALS[p[1] - 1]); msg = `次の復習は${INTERVALS[p[1] - 1]}日後`; }
+  else msg = `次の復習は${whenLabel(p[4])}のまま`;
+  state.prog[k] = p; saveProg();
+  return msg;
+}
+function markUnknown(n){
+  const k = String(n);
+  const p = (state.prog[k] || [0, 0, 0, 0, 0]).slice();
+  p[0]++; p[1] = 0; p[2]++; p[3] = Date.now(); p[4] = 0;
+  state.prog[k] = p; saveProg();
+}
+
+/* ---------- speech ---------- */
+const TTS = {
+  ok: typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance !== "undefined",
+  voice: null,
+  pick(){
+    if (!this.ok) return;
+    const vs = speechSynthesis.getVoices() || [];
+    this.voice = vs.find(v => /^en[-_]US/i.test(v.lang) && /Samantha|Ava|Allison|Google US/i.test(v.name))
+      || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  },
+  speak(text){
+    if (!this.ok || !text) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 0.9; if (this.voice) u.voice = this.voice; speechSynthesis.speak(u); } catch(e){}
+  }
+};
+if (TTS.ok){ TTS.pick(); try { speechSynthesis.addEventListener("voiceschanged", () => TTS.pick()); } catch(e){} }
+
+/* ---------- parsing a pasted list ---------- */
+function splitPos(m){
+  const r = String(m).match(/^[\(（]\s*([動形名副前接代間])[^\)）]*[\)）]\s*(.*)$/);
+  return r ? {pos:r[1], mean:r[2].trim()} : {pos:"", mean:String(m).trim()};
+}
+function parseList(text){
+  const out = new Map();
+  const isNum = t => /^\d{1,5}$/.test(t);
+  const isWord = t => /^[A-Za-z][A-Za-z0-9'’\-\. ]{0,40}$/.test(t);
+  const isMean = t => /[\u3040-\u30ff\u3400-\u9fff]/.test(t) || /^[\(（]/.test(t);
+  const add = (n, w, m) => {
+    n = parseInt(n, 10); if (!n) return;
+    w = String(w).replace(/\s+/g, " ").trim();
+    const sp = splitPos(String(m).replace(/\s+/g, " ").trim());
+    if (!w || !sp.mean || !isWord(w)) return;
+    out.set(n, {n, w, p:sp.pos, m:sp.mean});
+  };
+  const clean = s => s.replace(/\u00a0/g, " ");
+  // 1) one row per line: tab-separated, CSV, or spaces
+  for (const raw of text.split(/\r?\n/)){
+    const line = clean(raw);
+    let r;
+    if (line.includes("\t")){
+      const c = line.split("\t").map(s => s.trim()).filter(Boolean);
+      if (c.length >= 3 && isNum(c[0]) && isWord(c[1])){ add(c[0], c[1], c.slice(2).join(" ")); continue; }
+    }
+    if ((r = line.match(/^\s*(\d{1,5})\s*[,，]\s*([^,，]+?)\s*[,，]\s*(.+)$/)) && isWord(r[2].trim())){ add(r[1], r[2], r[3]); continue; }
+    if ((r = line.trim().match(/^(\d{1,5})\s+([A-Za-z][A-Za-z0-9'’\-\. ]*?)\s+([\(（].*|[^\x00-\x7F].*)$/))){ add(r[1], r[2], r[3]); continue; }
+  }
+  // 2) cells split across lines (some browsers copy tables this way)
+  const toks = text.split(/\t|\r?\n/).map(s => clean(s).trim()).filter(Boolean);
+  for (let i = 0; i + 2 < toks.length; i++){
+    if (isNum(toks[i]) && isWord(toks[i+1]) && isMean(toks[i+2])){
+      const n = parseInt(toks[i], 10);
+      if (!out.has(n)) add(toks[i], toks[i+1], toks[i+2]);
+      i += 2;
+    }
+  }
+  return out;
+}
+
+/* ---------- helpers ---------- */
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function numbersInRange(){
+  const {from, to} = state.settings;
+  return [...state.words.keys()].filter(n => n >= from && n <= to).sort((a, b) => a - b);
+}
+function dueNumbers(){
+  return [...state.words.keys()].filter(n => statusOf(n) === "due")
+    .sort((a, b) => (state.prog[a][4] - state.prog[b][4]) || (state.prog[a][1] - state.prog[b][1]) || a - b);
+}
+function upcoming(days){
+  const lim = addDays(Date.now(), days + 1);
+  return [...state.words.keys()].filter(n => { const s = statusOf(n); return (s === "wait" || s === "master") && state.prog[n][4] < lim; }).length;
+}
+function learnCandidates(){
+  const ns = numbersInRange();
+  const learning = ns.filter(n => statusOf(n) === "learning");
+  const fresh = ns.filter(n => statusOf(n) === "new");
+  if (state.settings.order === "random"){ shuffle(learning); shuffle(fresh); }
+  return learning.concat(fresh);
+}
+let toastTimer = null;
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 1600);
+}
+
+/* ---------- session ---------- */
+function startSession(mode, numbers){
+  if (!numbers.length) return;
+  state.sess = {mode, queue: numbers.map(n => ({n, rep:0})), i:0, revealed:false, waitNext:false, result:new Map(), fmt:state.settings.fmt};
+  state.view = "session";
+  render(); window.scrollTo(0, 0);
+  onShow();
+}
+function cur(){ const s = state.sess; return s && s.queue[s.i]; }
+function onShow(){
+  const c = cur(); if (!c) return;
+  const f = state.sess.fmt;
+  if (f === "audio2ja" || (f === "en2ja" && state.settings.speakOnShow)) TTS.speak(state.words.get(c.n).w);
+}
+function reveal(){
+  const s = state.sess; if (!s || s.revealed) return;
+  s.revealed = true;
+  if (s.fmt === "ja2en" && state.settings.speakOnShow) TTS.speak(state.words.get(cur().n).w);
+  render();
+}
+function known(){
+  const s = state.sess, c = cur(); if (!c || s.waitNext) return;
+  toast(markKnown(c.n));
+  s.result.set(c.n, "ok");
+  advance();
+}
+function unknown(){
+  const s = state.sess, c = cur(); if (!c || s.waitNext) return;
+  markUnknown(c.n);
+  s.result.set(c.n, "ng");
+  if (c.rep < 2) s.queue.push({n:c.n, rep:c.rep + 1});   // show it again later in this session
+  if (!s.revealed){ s.revealed = true; s.waitNext = true; if (state.settings.speakOnShow && s.fmt !== "en2ja") TTS.speak(state.words.get(c.n).w); render(); const b = document.querySelector(".next"); if (b) b.focus({preventScroll:true}); }
+  else advance();
+}
+function advance(){
+  const s = state.sess;
+  s.revealed = false; s.waitNext = false;
+  if (s.i + 1 >= s.queue.length){ state.view = "result"; render(); window.scrollTo(0, 0); return; }
+  s.i++;
+  render(); window.scrollTo(0, 0);
+  onShow();
+}
+
+/* ---------- views ---------- */
+function stageDots(n){
+  const p = state.prog[n]; const st = p ? p[1] : 0;
+  if (!st) return "";
+  let h = ""; for (let i = 1; i <= MAX_STAGE; i++) h += `<i class="${i <= st ? "on" : ""}"></i>`;
+  return `<span class="stages" role="img" aria-label="復習段階 ${st} / ${MAX_STAGE}">${h}</span>`;
+}
+function rangePresets(){
+  const ns = [...state.words.keys()]; if (!ns.length) return [];
+  const max = Math.max(...ns), out = [];
+  for (let a = 1; a <= max; a += 800){
+    let b = Math.min(a + 799, max);
+    if (max - b > 0 && max - b < 400) b = max;
+    out.push([a, b]); if (b === max) break;
+  }
+  if (out.length > 1) out.push([1, max]);
+  return out;
+}
+function segBtn(key, val, label){
+  return `<button data-a="set" data-k="${key}" data-v="${val}" aria-pressed="${String(state.settings[key]) === String(val)}">${label}</button>`;
+}
+function viewHome(){
+  const s = state.settings;
+  if (!state.words.size){
+    return `<h1>単語カード</h1><div class="card empty"><h2>まだ単語がありません</h2>
+      <p>番号・単語・意味が並んだ表を貼り付けると、ここからカードで覚え始められます。</p>
+      <button class="primary" data-a="import">単語リストを追加</button></div>`;
+  }
+  const due = dueNumbers().length, tomorrow = upcoming(1), week = upcoming(7);
+  const soon = week ? `この先の予定：明日 ${tomorrow}枚、1週間以内 ${week}枚`
+    : due ? "" : "「覚えた」を押したカードが、忘れかけるころにここへ集まります";
+  const ns = numbersInRange();
+  const c = {learning:0, new:0, due:0, wait:0, master:0};
+  ns.forEach(n => c[statusOf(n)]++);
+  const tot = ns.length || 1;
+  const bar = ["master", "wait", "due", "learning", "new"].map(k => c[k] ? `<span style="width:${c[k] / tot * 100}%;background:${STATUS[k].color}"></span>` : "").join("");
+  const legend = ["learning", "new", "due", "wait", "master"].map(k => `<span><i class="dot" style="background:${STATUS[k].color}"></i>${STATUS[k].label}<b>${c[k]}</b></span>`).join("");
+  const left = c.learning + c.new, k = Math.min(s.count, left);
+  const presets = rangePresets().map(([a, b]) => `<button class="chip" data-a="preset" data-from="${a}" data-to="${b}" aria-pressed="${s.from === a && s.to === b}">${a}〜${b}</button>`).join("");
+  return `<h1>単語カード</h1>
+  <div class="card review">
+    <div><p class="label" style="margin:0">要復習</p><div class="big">${due}<small>枚</small></div></div>
+    <button class="go" data-a="review" ${due ? "" : "disabled"}>${due ? "復習する" : "今日の分は完了"}</button>
+    ${soon ? `<p class="soon">${soon}</p>` : ""}
+  </div>
+
+  <div class="section">
+    <div class="card">
+      <div class="stat-head"><span class="label" style="margin:0">${s.from}〜${s.to}番</span><strong>${ns.length}<small style="font-size:13px;font-weight:400"> 語</small></strong></div>
+      <div class="bar" role="img" aria-label="${["learning","new","due","wait","master"].map(x => STATUS[x].label + c[x]).join("、")}">${bar}</div>
+      <div class="legend">${legend}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <p class="label">新しく覚える範囲（番号）</p>
+    <div class="range">
+      <input type="number" inputmode="numeric" min="1" id="from" value="${s.from}" aria-label="開始番号">
+      <span>〜</span>
+      <input type="number" inputmode="numeric" min="1" id="to" value="${s.to}" aria-label="終了番号">
+    </div>
+    <div class="chips">${presets}</div>
+  </div>
+  <div class="section">
+    <p class="label">カードの表</p>
+    <div class="seg">${segBtn("fmt","en2ja","英単語")}${segBtn("fmt","ja2en","意味")}${TTS.ok ? segBtn("fmt","audio2ja","発音") : ""}</div>
+  </div>
+  <div class="section">
+    <p class="label">順番（覚えていないカードが先に出ます）</p>
+    <div class="seg">${segBtn("order","num","番号順")}${segBtn("order","random","ランダム")}</div>
+  </div>
+  <div class="section">
+    <p class="label">枚数</p>
+    <div class="seg">${[10,20,50,100].map(v => segBtn("count", v, v)).join("")}</div>
+    ${TTS.ok ? `<label class="toggle">英単語が出たら発音する<input type="checkbox" data-a="toggle" data-k="speakOnShow" ${s.speakOnShow ? "checked" : ""}></label>` : ""}
+  </div>
+  <div class="section">
+    <button class="primary" data-a="learn" ${k ? "" : "disabled"}>${!ns.length ? "この範囲に単語がありません" : k ? `${k}枚を覚える` : "この範囲はすべて覚えました"}</button>
+    <button class="ghost" data-a="list">カード一覧</button>
+    <button class="ghost" data-a="import">単語リストの追加・管理</button>
+    <p class="note">復習の間隔</p>
+    <div class="timeline"><span>覚えた</span>${INTERVALS.map(d => `<span>${d}日後</span>`).join("")}</div>
+    <p class="note" style="margin-top:4px">復習で「分からない」を押すと、そのカードは「覚えていない」に戻ります。</p>
+  </div>`;
+}
+function viewSession(){
+  const s = state.sess, c = cur(), t = state.words.get(c.n);
+  const pct = (s.i / s.queue.length) * 100;
+  const pos = POS_NAME[t.p] || "";
+  const st = statusOf(c.n);
+  let front = "", back = "";
+  const sayBtn = (label, big) => TTS.ok ? `<button class="speak${big ? " big" : ""}" data-a="say" data-n="${t.n}">${SPEAK_ICON}${label}</button>` : "";
+  if (s.fmt === "en2ja"){
+    front = `<div class="word en" lang="en">${esc(t.w)}</div>${sayBtn("発音")}`;
+    back = `<div class="pos">${pos}</div><div class="mean"><span>${esc(t.m)}</span></div>`;
+  } else if (s.fmt === "ja2en"){
+    front = `<div class="ja">${esc(t.m)}</div>`;
+    back = `<div class="word en" lang="en">${esc(t.w)}</div>${sayBtn("発音")}`;
+  } else {
+    front = sayBtn("もう一度聞く", true);
+    back = `<div class="word en" lang="en">${esc(t.w)}</div><div class="mean" style="margin-top:6px"><span>${esc(t.m)}</span></div>`;
+  }
+  const tag = st === "due" ? "要復習" : st === "learning" ? "覚えていない" : st === "new" ? "初めて" : "";
+  return `
+  <div class="qtop"><button class="quit" data-a="quit">やめる</button><span class="count">${s.i + 1} / ${s.queue.length}</span></div>
+  <div class="progress"><span style="width:${pct}%"></span></div>
+  <div class="card flash pos-${esc(t.p || "x")}" data-a="flip" role="button" tabindex="0" aria-label="${s.revealed ? "カード" : "タップして答えを表示"}">
+    <div class="meta"><span>No. ${t.n}${c.rep ? `<span class="again">もう一度</span>` : ""}</span><span>${stageDots(c.n) || tag}</span></div>
+    <div class="front">${front}</div>
+    ${s.revealed ? `<div class="back">${back}</div>` : `<p class="hint">タップで答えを表示</p>`}
+  </div>
+  ${s.waitNext
+    ? `<button class="primary next" data-a="next">次へ</button>`
+    : `<div class="answer">
+        <button class="b-ng" data-a="ng">分からない</button>
+        <button class="b-ok" data-a="ok">覚えた</button>
+      </div>`}`;
+}
+function rowsHtml(ns, withStatus){
+  return ns.map(n => {
+    const o = state.words.get(n); if (!o) return "";
+    const st = statusOf(n), p = state.prog[n];
+    const right = withStatus
+      ? `<span class="st" style="color:${st === "new" ? "var(--ink-2)" : STATUS[st].color}">${STATUS[st].label}</span>
+         <span class="when">${(st === "wait" || st === "master") ? whenLabel(p[4]) : st === "learning" && p[2] ? `分からない×${p[2]}` : ""}</span>`
+      : (TTS.ok ? `<button class="speak" data-a="say" data-n="${o.n}" aria-label="${esc(o.w)}を発音">${SPEAK_ICON}</button>` : "");
+    return `<li${withStatus && TTS.ok ? ` data-a="say" data-n="${o.n}" style="cursor:pointer"` : ""}><span class="n">No. ${o.n}</span><span class="w en" lang="en">${esc(o.w)}</span>${right}
+      <span class="m">${POS_NAME[o.p] ? `（${POS_NAME[o.p]}）` : ""}${esc(o.m)}</span></li>`;
+  }).join("");
+}
+function viewResult(){
+  const s = state.sess;
+  const ok = [...s.result.values()].filter(v => v === "ok").length;
+  const ngList = [...s.result.entries()].filter(([, v]) => v === "ng").map(([n]) => n);
+  const tomorrow = upcoming(1);
+  return `<h1>単語カード</h1>
+  <div class="card">
+    <p class="label" style="margin:0">${s.mode === "review" ? "復習" : "学習"}の結果</p>
+    <div class="score"><div>覚えた<b style="color:var(--ok)">${ok}</b></div><div>分からない<b style="color:var(--ng)">${ngList.length}</b></div></div>
+    <p class="note" style="margin:0">${tomorrow ? `明日までに${tomorrow}枚が要復習になります。` : ""}${ngList.length ? "分からなかったカードは「覚えていない」として次の学習で先に出ます。" : ""}</p>
+  </div>
+  ${ngList.length ? `<div class="section"><p class="label">分からなかったカード</p><ul class="rows">${rowsHtml(ngList, false)}</ul></div>` : ""}
+  <div class="section">
+    ${ngList.length ? `<button class="primary" data-a="retry">分からなかった${ngList.length}枚をもう一度</button>` : ""}
+    <button class="${ngList.length ? "ghost" : "primary"}" data-a="home">ホームに戻る</button>
+  </div>`;
+}
+function viewList(){
+  const tab = state.listTab, s = state.settings;
+  const ns = numbersInRange();
+  const filt = {all:() => true, todo:n => ["learning","new"].includes(statusOf(n)), due:n => statusOf(n) === "due", done:n => ["wait","master"].includes(statusOf(n))}[tab];
+  const arr = ns.filter(filt).sort((a, b) => {
+    const sa = statusOf(a), sb = statusOf(b);
+    if (sa !== sb) return LIST_ORDER[sa] - LIST_ORDER[sb];
+    if (sa === "learning") return (state.prog[b][2] - state.prog[a][2]) || a - b;
+    if (sa === "wait" || sa === "master" || sa === "due") return (state.prog[a][4] - state.prog[b][4]) || a - b;
+    return a - b;
+  });
+  const shown = arr.slice(0, state.listLimit);
+  const tb = (v, l) => `<button data-a="tab" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`;
+  return `<button class="back-link" data-a="home">戻る</button>
+  <h2 class="page">カード一覧</h2>
+  <p class="note" style="margin-top:0">${s.from}〜${s.to}番。覚えていないカードから順に並んでいます。行をタップすると発音します。</p>
+  <div class="section" style="margin-top:12px"><div class="seg tabs">${tb("all","すべて")}${tb("todo","覚えていない")}${tb("due","要復習")}${tb("done","覚えた")}</div></div>
+  <div class="section"><p class="label">${arr.length}枚</p>
+    ${arr.length ? `<ul class="rows">${rowsHtml(shown, true)}</ul>` : `<p class="note">該当するカードはありません。</p>`}
+    ${arr.length > shown.length ? `<button class="ghost more" data-a="more">さらに100枚表示（残り${arr.length - shown.length}枚）</button>` : ""}
+  </div>`;
+}
+function viewImport(){
+  const ns = [...state.words.keys()];
+  const has = ns.length ? `登録済み：${ns.length}語（${Math.min(...ns)}〜${Math.max(...ns)}番）` : "まだ登録された単語はありません。";
+  const pv = state.importPreview;
+  let preview = "";
+  if (pv){
+    if (!pv.size) preview = `<p class="preview err">読み取れる行がありませんでした。1行に「番号・単語・意味」が並んでいるか確認してください。</p>`;
+    else {
+      const ks = [...pv.keys()], dup = ks.filter(n => state.words.has(n)).length;
+      preview = `<p class="preview">${state.importFrom ? esc(state.importFrom) + "から" : ""}${pv.size}語を読み取りました（${Math.min(...ks)}〜${Math.max(...ks)}番）。${dup ? `うち${dup}語は登録済みの番号なので上書きします（学習記録は残ります）。` : ""}</p>
+        <button class="primary" data-a="commit">${pv.size}語を追加</button>`;
+    }
+  }
+  const armed = k => state.armed === k;
+  return `<button class="back-link" data-a="home">戻る</button>
+  <h2 class="page">単語リストの追加・管理</h2>
+  <p class="note" style="margin-top:0">${has}</p>
+  <div class="section">
+    <p class="label">追加のしかた</p>
+    <ol class="steps">
+      <li>パソコンで単語一覧をコピーし、メモ帳などに貼り付けてテキストファイル（.txt）で保存する</li>
+      <li>そのファイルをiCloud DriveかOneDriveに置き、iPhoneのこのアプリで「テキストファイルから読み込む」を押して選ぶ</li>
+      <li>語数を確かめてから「追加」</li>
+    </ol>
+    <p class="note">番号・単語・意味が並んだ行だけを拾うので、ページ全体をコピーしたものでも読み込めます。CSVや、下の欄への直接の貼り付けにも対応しています。</p>
+  </div>
+  <div class="section">
+    <label class="sr" for="paste">単語リスト</label>
+    <textarea id="paste" placeholder="1	abandon	(動) を捨てる&#10;2	…">${esc(state.importText)}</textarea>
+    <button class="ghost" data-a="txt-file">テキストファイルから読み込む</button>
+    <input type="file" id="list-file" accept=".txt,.csv,.tsv,text/plain,text/csv" hidden>
+    <button class="ghost" data-a="parse">貼り付けた内容を読み込む</button>
+    ${preview}
+  </div>
+  <div class="section">
+    <p class="label">バックアップ</p>
+    <p class="note" style="margin-top:0">単語リストと学習記録を1つのファイルに書き出します。機種変更や、別の端末へ移すときに使えます。</p>
+    <button class="ghost" data-a="export">バックアップを書き出す</button>
+    <button class="ghost" data-a="import-file">バックアップから復元</button>
+    <input type="file" id="backup-file" accept=".json,application/json" hidden>
+    ${state.notice ? `<p class="preview${state.notice.err ? " err" : ""}">${esc(state.notice.text)}</p>` : ""}
+  </div>
+  <div class="section">
+    <p class="label">データの管理</p>
+    <button class="ghost danger${armed("reset") ? " armed" : ""}" data-a="reset">${armed("reset") ? "もう一度押すと学習記録を消します" : "学習記録をリセット"}</button>
+    <button class="ghost danger${armed("wipe") ? " armed" : ""}" data-a="wipe">${armed("wipe") ? "もう一度押すと単語リストを消します" : "単語リストをすべて削除"}</button>
+  </div>`;
+}
+function render(){
+  const v = state.view;
+  $app.innerHTML = v === "session" ? viewSession() : v === "result" ? viewResult() : v === "list" ? viewList() : v === "import" ? viewImport() : viewHome();
+}
+
+/* ---------- backup ---------- */
+async function exportBackup(){
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  const body = JSON.stringify({app:"tango-card", v:2, settings:state.settings, words:[...state.words.values()].map(o => [o.n, o.w, o.p, o.m]), prog:state.prog});
+  const name = "tango-backup-" + ymd + ".json";
+  const file = new File([body], name, {type:"application/json"});
+  try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }
+  catch(e){ if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function restoreBackup(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const b = JSON.parse(r.result);
+      if (!b || b.app !== "tango-card" || !Array.isArray(b.words)) throw new Error("format");
+      if (b.words.length){
+        const m = new Map();
+        b.words.forEach(x => { if (Array.isArray(x) && x[0]) m.set(x[0], {n:x[0], w:x[1], p:x[2], m:x[3]}); });
+        state.words = m; saveWords();
+      }
+      const bp = b.prog || {};
+      for (const k in bp){ const x = migrateEntry(bp[k]); if (!x) continue; if (!state.prog[k] || x[3] > state.prog[k][3]) state.prog[k] = x; }
+      saveProg();
+      state.notice = {text:`復元しました：単語${state.words.size}語、学習記録${Object.keys(state.prog).length}枚分`};
+    } catch(e){
+      state.notice = {text:"このファイルは読み込めませんでした。「バックアップを書き出す」で作ったファイルを選んでください。", err:true};
+    }
+    render();
+  };
+  r.readAsText(file);
+}
+
+/* ---------- word list from a text file (UTF-8 or Shift_JIS) ---------- */
+function readListFile(file){
+  const r = new FileReader();
+  r.onload = () => {
+    const buf = r.result;
+    const text = new TextDecoder("utf-8").decode(buf);
+    let pv = parseList(text);
+    if (!pv.size || text.includes("\uFFFD")){
+      try { const p2 = parseList(new TextDecoder("shift_jis").decode(buf)); if (p2.size > pv.size) pv = p2; } catch(e){}
+    }
+    state.importFrom = file.name; state.importPreview = pv;
+    render();
+    const c = document.querySelector("[data-a=commit]"); if (c) c.scrollIntoView({block:"center"});
+  };
+  r.readAsArrayBuffer(file);
+}
+
+/* ---------- events ---------- */
+let armTimer = null;
+function arm(k){ state.armed = k; clearTimeout(armTimer); armTimer = setTimeout(() => { state.armed = null; if (state.view === "import") render(); }, 4000); render(); }
+function go(view){ state.view = view; state.armed = null; render(); window.scrollTo(0, 0); }
+
+$app.addEventListener("click", e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const a = b.dataset.a, s = state.settings;
+  if (a === "toggle") return;
+  switch (a){
+    case "review": startSession("review", dueNumbers()); break;
+    case "learn": startSession("learn", learnCandidates().slice(0, s.count)); break;
+    case "retry": { const ng = [...state.sess.result.entries()].filter(([, v]) => v === "ng").map(([n]) => n); startSession("learn", ng); break; }
+    case "set": s[b.dataset.k] = b.dataset.k === "count" ? +b.dataset.v : b.dataset.v; saveSettings(); render(); break;
+    case "preset": s.from = +b.dataset.from; s.to = +b.dataset.to; saveSettings(); render(); break;
+    case "flip": reveal(); break;
+    case "say": e.stopPropagation(); TTS.speak((state.words.get(+b.dataset.n) || {}).w); break;
+    case "ok": known(); break;
+    case "ng": unknown(); break;
+    case "next": advance(); break;
+    case "quit": state.view = state.sess && state.sess.result.size ? "result" : "home"; render(); window.scrollTo(0, 0); break;
+    case "home": state.sess = null; go("home"); break;
+    case "list": state.listLimit = 100; go("list"); break;
+    case "tab": state.listTab = b.dataset.v; state.listLimit = 100; render(); break;
+    case "more": state.listLimit += 100; render(); break;
+    case "import": state.importPreview = null; state.notice = null; go("import"); break;
+    case "txt-file": { const f = document.getElementById("list-file"); if (f) f.click(); break; }
+    case "parse": {
+      state.importFrom = null; const ta = document.getElementById("paste"); state.importText = ta ? ta.value : ""; state.importPreview = parseList(state.importText); render(); break; }
+    case "commit": {
+      const pv = state.importPreview; if (!pv || !pv.size) break;
+      const first = !state.words.size;
+      pv.forEach((o, n) => state.words.set(n, o)); saveWords();
+      if (first){ const ks = [...pv.keys()]; s.from = Math.min(...ks); s.to = Math.min(Math.max(...ks), s.from + 799); saveSettings(); }
+      state.importPreview = null; state.importText = "";
+      go("home"); break;
+    }
+    case "export": exportBackup(); break;
+    case "import-file": { const f = document.getElementById("backup-file"); if (f) f.click(); break; }
+    case "reset":
+      if (state.armed !== "reset"){ arm("reset"); break; }
+      state.armed = null; state.prog = {}; saveProg(); render(); break;
+    case "wipe":
+      if (state.armed !== "wipe"){ arm("wipe"); break; }
+      state.armed = null; state.words = new Map(); saveWords(); render(); break;
+  }
+});
+$app.addEventListener("change", e => {
+  const t = e.target, s = state.settings;
+  if (t.id === "list-file"){ if (t.files && t.files[0]) readListFile(t.files[0]); t.value = ""; return; }
+  if (t.id === "backup-file"){ if (t.files && t.files[0]) restoreBackup(t.files[0]); return; }
+  if (t.dataset && t.dataset.a === "toggle"){ s[t.dataset.k] = t.checked; saveSettings(); return; }
+  if (t.id === "from" || t.id === "to"){
+    s[t.id] = parseInt(t.value, 10) || 1;
+    s.from = Math.max(1, s.from); s.to = Math.max(s.from, s.to);
+    saveSettings(); render();
+  }
+});
+$app.addEventListener("input", e => { if (e.target.id === "paste") state.importText = e.target.value; });
+$app.addEventListener("keydown", e => {
+  if (e.target.classList && e.target.classList.contains("flash") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); reveal(); }
+});
+document.addEventListener("keydown", e => {
+  if (state.view !== "session" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const s = state.sess;
+  if (e.key === " " || e.key === "ArrowDown"){ e.preventDefault(); reveal(); }
+  else if (!s.waitNext && (e.key === "ArrowRight" || e.key === "2")){ e.preventDefault(); known(); }
+  else if (!s.waitNext && (e.key === "ArrowLeft" || e.key === "1")){ e.preventDefault(); unknown(); }
+  else if (s.waitNext && (e.key === "Enter" || e.key === "ArrowRight")){ e.preventDefault(); advance(); }
+  else if (e.key === "p"){ TTS.speak(state.words.get(cur().n).w); }
+});
+// the 要復習 count changes at midnight: refresh when the app comes back
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.view === "home") render(); });
+
+render();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+})();
+</script>
+</body>
+</html>
