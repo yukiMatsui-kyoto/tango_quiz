@@ -153,6 +153,22 @@ textarea{width:100%;min-height:180px;font:inherit;font-size:14px;line-height:1.5
 .danger.armed{background:var(--ng);color:var(--card)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.badge{border:0;background:transparent;font-size:12px;color:var(--ink-2);padding:4px 2px;cursor:pointer;white-space:nowrap}
+.badge:empty{display:none}
+.badge::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:6px;vertical-align:1px}
+.badge[data-s="ok"]::before{background:var(--ok)}
+.badge[data-s="syncing"]::before{background:var(--wait)}
+.badge[data-s="offline"]::before{background:var(--due)}
+.badge[data-s="error"]::before{background:var(--ng)}
+.form .fl{display:block;font-size:13px;color:var(--ink-2);margin:14px 0 6px}
+.form .fl:first-child{margin-top:0}
+.field{width:100%;min-width:0;font:inherit;font-size:18px;padding:11px 12px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+.inrow{display:flex;gap:8px;align-items:center}
+.inrow .speak{margin:0;flex:none}
+.fixed-no{font-size:16px;font-variant-numeric:tabular-nums}
+.warn{font-size:13px;color:var(--due);margin:6px 2px 0;min-height:1.2em}
+.rows li.tap{cursor:pointer}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);background:var(--ink);color:var(--desk);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
 @media (prefers-reduced-motion:no-preference){
@@ -206,11 +222,14 @@ const state = {
   sess: null,
   importPreview: null, importText: "",
   listTab: "all", listLimit: 100,
-  armed: null, notice: null, importFrom: null
+  armed: null, notice: null, importFrom: null,
+  dels: {}, pv: 0, edit: null, editBack: "home", recent: []
 };
 if (!["num", "random"].includes(state.settings.order)) state.settings.order = "num";
 (function load(){
-  LS.get("tc1.words", []).forEach(r => { if (Array.isArray(r)) state.words.set(r[0], {n:r[0], w:r[1], p:r[2], m:r[3]}); });
+  LS.get("tc1.words", []).forEach(r => { if (Array.isArray(r)) state.words.set(r[0], {n:r[0], w:r[1], p:r[2], m:r[3], u:r[4] || 0}); });
+  state.dels = LS.get("tc2.dels", {}) || {};
+  state.pv = LS.get("tc2.pv", 0) || 0;
   let prog = LS.get("tc2.prog", null);
   if (!prog){
     prog = {};
@@ -219,8 +238,9 @@ if (!["num", "random"].includes(state.settings.order)) state.settings.order = "n
   }
   state.prog = prog;
 })();
-const saveWords = () => LS.set("tc1.words", [...state.words.values()].map(o => [o.n, o.w, o.p, o.m]));
-const saveProg = () => LS.set("tc2.prog", state.prog);
+// every local change is pushed to the sync Gist a moment later (quiet = change came from the Gist itself)
+const saveWords = quiet => { LS.set("tc1.words", [...state.words.values()].map(o => [o.n, o.w, o.p, o.m, o.u || 0])); LS.set("tc2.dels", state.dels); if (!quiet) Sync.touch(); };
+const saveProg = quiet => { LS.set("tc2.prog", state.prog); LS.set("tc2.pv", state.pv); if (!quiet) Sync.touch(); };
 const saveSettings = () => LS.set("tc1.settings", state.settings);
 
 /* ---------- card status ---------- */
@@ -382,7 +402,7 @@ function unknown(){
 function advance(){
   const s = state.sess;
   s.revealed = false; s.waitNext = false;
-  if (s.i + 1 >= s.queue.length){ state.view = "result"; render(); window.scrollTo(0, 0); return; }
+  if (s.i + 1 >= s.queue.length){ state.view = "result"; render(); window.scrollTo(0, 0); Sync.run(); return; }
   s.i++;
   render(); window.scrollTo(0, 0);
   onShow();
@@ -412,9 +432,10 @@ function segBtn(key, val, label){
 function viewHome(){
   const s = state.settings;
   if (!state.words.size){
-    return `<h1>単語カード</h1><div class="card empty"><h2>まだ単語がありません</h2>
-      <p>番号・単語・意味が並んだ表を貼り付けると、ここからカードで覚え始められます。</p>
-      <button class="primary" data-a="import">単語リストを追加</button></div>`;
+    return `${header()}<div class="card empty"><h2>まだ単語がありません</h2>
+      <p>単語を1つずつ追加するか、番号・単語・意味が並んだテキストファイルを読み込むと、ここからカードで覚え始められます。</p>
+      <button class="primary" data-a="add">単語を追加</button>
+      <button class="ghost" data-a="import">ファイルから読み込む・同期の設定</button></div>`;
   }
   const due = dueNumbers().length, tomorrow = upcoming(1), week = upcoming(7);
   const soon = week ? `この先の予定：明日 ${tomorrow}枚、1週間以内 ${week}枚`
@@ -427,7 +448,7 @@ function viewHome(){
   const legend = ["learning", "new", "due", "wait", "master"].map(k => `<span><i class="dot" style="background:${STATUS[k].color}"></i>${STATUS[k].label}<b>${c[k]}</b></span>`).join("");
   const left = c.learning + c.new, k = Math.min(s.count, left);
   const presets = rangePresets().map(([a, b]) => `<button class="chip" data-a="preset" data-from="${a}" data-to="${b}" aria-pressed="${s.from === a && s.to === b}">${a}〜${b}</button>`).join("");
-  return `<h1>単語カード</h1>
+  return `${header()}
   <div class="card review">
     <div><p class="label" style="margin:0">要復習</p><div class="big">${due}<small>枚</small></div></div>
     <button class="go" data-a="review" ${due ? "" : "disabled"}>${due ? "復習する" : "今日の分は完了"}</button>
@@ -466,8 +487,9 @@ function viewHome(){
   </div>
   <div class="section">
     <button class="primary" data-a="learn" ${k ? "" : "disabled"}>${!ns.length ? "この範囲に単語がありません" : k ? `${k}枚を覚える` : "この範囲はすべて覚えました"}</button>
+    <button class="ghost" data-a="add">単語を追加</button>
     <button class="ghost" data-a="list">カード一覧</button>
-    <button class="ghost" data-a="import">単語リストの追加・管理</button>
+    <button class="ghost" data-a="import">単語リストの管理・同期</button>
     <p class="note">復習の間隔</p>
     <div class="timeline"><span>覚えた</span>${INTERVALS.map(d => `<span>${d}日後</span>`).join("")}</div>
     <p class="note" style="margin-top:4px">復習で「分からない」を押すと、そのカードは「覚えていない」に戻ります。</p>
@@ -514,7 +536,7 @@ function rowsHtml(ns, withStatus){
       ? `<span class="st" style="color:${st === "new" ? "var(--ink-2)" : STATUS[st].color}">${STATUS[st].label}</span>
          <span class="when">${(st === "wait" || st === "master") ? whenLabel(p[4]) : st === "learning" && p[2] ? `分からない×${p[2]}` : ""}</span>`
       : (TTS.ok ? `<button class="speak" data-a="say" data-n="${o.n}" aria-label="${esc(o.w)}を発音">${SPEAK_ICON}</button>` : "");
-    return `<li${withStatus && TTS.ok ? ` data-a="say" data-n="${o.n}" style="cursor:pointer"` : ""}><span class="n">No. ${o.n}</span><span class="w en" lang="en">${esc(o.w)}</span>${right}
+    return `<li${withStatus ? ` class="tap" data-a="edit" data-n="${o.n}" data-back="list"` : ""}><span class="n">No. ${o.n}</span><span class="w en" lang="en">${esc(o.w)}</span>${right}
       <span class="m">${POS_NAME[o.p] ? `（${POS_NAME[o.p]}）` : ""}${esc(o.m)}</span></li>`;
   }).join("");
 }
@@ -523,7 +545,7 @@ function viewResult(){
   const ok = [...s.result.values()].filter(v => v === "ok").length;
   const ngList = [...s.result.entries()].filter(([, v]) => v === "ng").map(([n]) => n);
   const tomorrow = upcoming(1);
-  return `<h1>単語カード</h1>
+  return `${header()}
   <div class="card">
     <p class="label" style="margin:0">${s.mode === "review" ? "復習" : "学習"}の結果</p>
     <div class="score"><div>覚えた<b style="color:var(--ok)">${ok}</b></div><div>分からない<b style="color:var(--ng)">${ngList.length}</b></div></div>
@@ -550,7 +572,8 @@ function viewList(){
   const tb = (v, l) => `<button data-a="tab" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`;
   return `<button class="back-link" data-a="home">戻る</button>
   <h2 class="page">カード一覧</h2>
-  <p class="note" style="margin-top:0">${s.from}〜${s.to}番。覚えていないカードから順に並んでいます。行をタップすると発音します。</p>
+  <p class="note" style="margin-top:0">${s.from}〜${s.to}番。覚えていないカードから順に並んでいます。行をタップすると編集できます。</p>
+  <button class="ghost" data-a="add" style="margin-top:12px">単語を追加</button>
   <div class="section" style="margin-top:12px"><div class="seg tabs">${tb("all","すべて")}${tb("todo","覚えていない")}${tb("due","要復習")}${tb("done","覚えた")}</div></div>
   <div class="section"><p class="label">${arr.length}枚</p>
     ${arr.length ? `<ul class="rows">${rowsHtml(shown, true)}</ul>` : `<p class="note">該当するカードはありません。</p>`}
@@ -572,7 +595,7 @@ function viewImport(){
   }
   const armed = k => state.armed === k;
   return `<button class="back-link" data-a="home">戻る</button>
-  <h2 class="page">単語リストの追加・管理</h2>
+  <h2 class="page">単語リストの管理・同期</h2>
   <p class="note" style="margin-top:0">${has}</p>
   <div class="section">
     <p class="label">追加のしかた</p>
@@ -591,6 +614,7 @@ function viewImport(){
     <button class="ghost" data-a="parse">貼り付けた内容を読み込む</button>
     ${preview}
   </div>
+  ${syncSection()}
   <div class="section">
     <p class="label">バックアップ</p>
     <p class="note" style="margin-top:0">単語リストと学習記録を1つのファイルに書き出します。機種変更や、別の端末へ移すときに使えます。</p>
@@ -607,13 +631,13 @@ function viewImport(){
 }
 function render(){
   const v = state.view;
-  $app.innerHTML = v === "session" ? viewSession() : v === "result" ? viewResult() : v === "list" ? viewList() : v === "import" ? viewImport() : viewHome();
+  $app.innerHTML = v === "session" ? viewSession() : v === "result" ? viewResult() : v === "list" ? viewList() : v === "import" ? viewImport() : v === "edit" ? viewEdit() : viewHome();
 }
 
 /* ---------- backup ---------- */
 async function exportBackup(){
   const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
-  const body = JSON.stringify({app:"tango-card", v:2, settings:state.settings, words:[...state.words.values()].map(o => [o.n, o.w, o.p, o.m]), prog:state.prog});
+  const body = JSON.stringify(Object.assign({app:"tango-card", settings:state.settings}, snapshot()));
   const name = "tango-backup-" + ymd + ".json";
   const file = new File([body], name, {type:"application/json"});
   try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; } }
@@ -628,15 +652,16 @@ function restoreBackup(file){
   r.onload = () => {
     try {
       const b = JSON.parse(r.result);
-      if (!b || b.app !== "tango-card" || !Array.isArray(b.words)) throw new Error("format");
-      if (b.words.length){
-        const m = new Map();
-        b.words.forEach(x => { if (Array.isArray(x) && x[0]) m.set(x[0], {n:x[0], w:x[1], p:x[2], m:x[3]}); });
-        state.words = m; saveWords();
+      if (!b || b.app !== "tango-card") throw new Error("format");
+      let d = b;
+      if (Array.isArray(b.words)){                       // backups from older versions
+        const words = {};
+        b.words.forEach(x => { if (Array.isArray(x) && x[0]) words[x[0]] = [x[1], x[2] || "", x[3], 1]; });
+        const prog = {};
+        for (const k in (b.prog || {})){ const x = migrateEntry(b.prog[k]); if (x) prog[k] = x; }
+        d = {words, dels:{}, prog, pv:0};
       }
-      const bp = b.prog || {};
-      for (const k in bp){ const x = migrateEntry(bp[k]); if (!x) continue; if (!state.prog[k] || x[3] > state.prog[k][3]) state.prog[k] = x; }
-      saveProg();
+      mergeIn(d); saveWords(); saveProg();
       state.notice = {text:`復元しました：単語${state.words.size}語、学習記録${Object.keys(state.prog).length}枚分`};
     } catch(e){
       state.notice = {text:"このファイルは読み込めませんでした。「バックアップを書き出す」で作ったファイルを選んでください。", err:true};
@@ -663,9 +688,218 @@ function readListFile(file){
   r.readAsArrayBuffer(file);
 }
 
+/* ---------- adding / editing words ---------- */
+const POS_OPTS = [["動","動詞"],["形","形容詞"],["名","名詞"],["副","副詞"],["","その他"]];
+function nextNumber(){ let m = 0; for (const n of state.words.keys()) if (n > m) m = n; return m + 1; }
+function dupOf(w, self){
+  const lw = String(w || "").trim().toLowerCase(); if (!lw) return null;
+  for (const o of state.words.values()) if (o.n !== self && o.w.toLowerCase() === lw) return o.n;
+  return null;
+}
+function openEdit(n, back){
+  const o = n != null ? state.words.get(n) : null;
+  const keepPos = state.edit && state.edit.orig == null ? state.edit.p : "動";
+  state.edit = o ? {orig:n, num:n, w:o.w, p:o.p || "", m:o.m} : {orig:null, num:nextNumber(), w:"", p:keepPos, m:""};
+  state.editBack = back || "home";
+  go("edit");
+  if (!o){ const f = document.getElementById("f-w"); if (f) f.focus(); }
+}
+function viewEdit(){
+  const e = state.edit, isNew = e.orig == null, dup = dupOf(e.w, e.orig);
+  const pos = POS_OPTS.map(([v, l]) => `<button data-a="pos" data-v="${v}" aria-pressed="${e.p === v}">${l}</button>`).join("");
+  const rec = isNew ? state.recent.filter(n => state.words.has(n)) : [];
+  const recent = rec.length ? `<div class="section"><p class="label">さっき追加した単語</p><ul class="rows">${rec.map(n => {
+      const o = state.words.get(n);
+      return `<li class="tap" data-a="edit" data-n="${n}" data-back="add"><span class="n">No. ${n}</span><span class="w en" lang="en">${esc(o.w)}</span><span class="m">${POS_NAME[o.p] ? `（${POS_NAME[o.p]}）` : ""}${esc(o.m)}</span></li>`;
+    }).join("")}</ul></div>` : "";
+  return `<button class="back-link" data-a="edit-back">戻る</button>
+  <h2 class="page">${isNew ? "単語を追加" : "単語を編集"}</h2>
+  <div class="card form">
+    <span class="fl">番号</span>
+    ${isNew ? `<input class="field" type="number" inputmode="numeric" id="f-num" min="1" value="${esc(e.num)}" aria-label="番号">` : `<div class="fixed-no">No. ${e.num}</div>`}
+    <label class="fl" for="f-w">英単語</label>
+    <div class="inrow"><input class="field en" type="text" id="f-w" lang="en" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="next" value="${esc(e.w)}">${TTS.ok ? `<button class="speak" data-a="say-field" aria-label="発音を確認">${SPEAK_ICON}</button>` : ""}</div>
+    <p class="warn" id="f-dup">${dup ? `同じ単語がNo. ${dup}にあります` : ""}</p>
+    <span class="fl">品詞</span>
+    <div class="seg" id="f-pos">${pos}</div>
+    <label class="fl" for="f-m">意味</label>
+    <input class="field" type="text" id="f-m" autocomplete="off" enterkeyhint="done" value="${esc(e.m)}">
+    <p class="warn" style="color:var(--ng)">${e.err ? esc(e.err) : ""}</p>
+  </div>
+  <div class="section">
+    <button class="primary" data-a="save-word">${isNew ? "追加する" : "保存"}</button>
+    ${isNew ? "" : `<button class="ghost danger${state.armed === "del" ? " armed" : ""}" data-a="del-word">${state.armed === "del" ? "もう一度押すと削除します" : "この単語を削除"}</button>`}
+  </div>
+  ${recent}`;
+}
+function saveWord(){
+  const e = state.edit; if (!e) return;
+  const w = String(e.w || "").replace(/\s+/g, " ").trim(), m = String(e.m || "").replace(/\s+/g, " ").trim();
+  const n = e.orig != null ? e.orig : parseInt(e.num, 10);
+  let err = "";
+  if (!w) err = "英単語を入力してください";
+  else if (!m) err = "意味を入力してください";
+  else if (!(n > 0)) err = "番号は1以上の整数にしてください";
+  else if (e.orig == null && state.words.has(n)) err = `No. ${n}はすでに使われています`;
+  if (err){ e.err = err; render(); return; }
+  const prevMax = nextNumber() - 1;
+  state.words.set(n, {n, w, p:e.p || "", m, u:Date.now()});
+  delete state.dels[n];
+  saveWords();
+  if (e.orig == null){
+    const s = state.settings;
+    if (s.to >= prevMax && n > s.to){ s.to = n; saveSettings(); }   // keep new words inside the study range
+    state.recent = [n, ...state.recent.filter(x => x !== n)].slice(0, 5);
+    toast(`No. ${n} を追加しました`);
+    state.edit = {orig:null, num:nextNumber(), w:"", p:e.p, m:""};
+    render();
+    const f = document.getElementById("f-w"); if (f) f.focus();
+  } else {
+    toast("保存しました");
+    if (state.editBack === "add") openEdit(null, "home"); else go(state.editBack);
+  }
+}
+
+/* ---------- merging (used by sync and by backup restore) ----------
+   words: newest edit wins per number, deletions are kept as timestamps so they spread too
+   prog : newest answer wins per card; pv = time of the last "reset progress"            */
+function snapshot(){
+  const words = {};
+  [...state.words.keys()].sort((a, b) => a - b).forEach(n => { const o = state.words.get(n); words[n] = [o.w, o.p || "", o.m, o.u || 0]; });
+  const prog = {};
+  for (const k in state.prog){ const p = state.prog[k]; if (p[3] >= state.pv) prog[k] = p; }
+  return {v:1, words, dels:state.dels, prog, pv:state.pv};
+}
+function canon(x){ return JSON.stringify({v:1, words:x.words || {}, dels:x.dels || {}, prog:x.prog || {}, pv:x.pv || 0}); }
+function mergeIn(d){
+  let cw = false, cp = false;
+  const rpv = d.pv || 0;
+  if (rpv > state.pv){ state.pv = rpv; for (const k in state.prog) if (state.prog[k][3] < rpv) delete state.prog[k]; cp = true; }
+  const rw = d.words || {}, rd = d.dels || {};
+  for (const k of new Set([...Object.keys(rw), ...Object.keys(rd)])){
+    const n = +k; if (!(n > 0)) continue;
+    const r = Array.isArray(rw[k]) ? rw[k] : null;
+    const rWordU = r ? (r[3] || 0) : -1, rDelU = typeof rd[k] === "number" ? rd[k] : -1;
+    const lw = state.words.get(n), lWordU = lw ? (lw.u || 0) : -1, lDelU = typeof state.dels[k] === "number" ? state.dels[k] : -1;
+    if (Math.max(rWordU, rDelU) <= Math.max(lWordU, lDelU)) continue;
+    if (rWordU >= rDelU){ state.words.set(n, {n, w:r[0], p:r[1] || "", m:r[2], u:rWordU}); delete state.dels[k]; }
+    else { state.words.delete(n); state.dels[k] = rDelU; }
+    cw = true;
+  }
+  const rp = d.prog || {};
+  for (const k in rp){
+    const x = rp[k];
+    if (!Array.isArray(x) || x.length < 5 || x[3] < state.pv) continue;
+    const l = state.prog[k];
+    if (!l || x[3] > l[3]){ state.prog[k] = x.slice(0, 5); cp = true; }
+  }
+  if (cw) saveWords(true);
+  if (cp) saveProg(true);
+  return cw || cp;
+}
+
+/* ---------- sync through a secret GitHub Gist ---------- */
+const SYNC_FILE = "tango-card-sync.json";
+const Sync = {
+  cfg: Object.assign({token:"", gist:"", last:0}, LS.get("tc2.sync", {})),
+  state: "off", err: "", running: false, again: false, timer: null,
+  get on(){ return !!this.cfg.token; },
+  save(){ LS.set("tc2.sync", this.cfg); },
+  set(st, err){
+    this.state = st; this.err = err || "";
+    const b = document.querySelector(".badge"); if (b){ b.dataset.s = st; b.textContent = badgeText(); }
+    const el = document.getElementById("sync-status"); if (el) el.textContent = syncStatusText();
+  },
+  touch(){ if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), 2500); },
+  async gh(method, path, body){
+    const res = await fetch("https://api.github.com" + path, {
+      method, cache:"no-store",
+      headers: Object.assign({"Authorization":"Bearer " + this.cfg.token, "Accept":"application/vnd.github+json"}, body ? {"Content-Type":"application/json"} : {}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (!res.ok){ const e = new Error("GitHub " + res.status); e.status = res.status; throw e; }
+    return res.status === 204 ? null : res.json();
+  },
+  async findGist(){
+    for (let page = 1; page <= 5; page++){
+      const list = await this.gh("GET", `/gists?per_page=100&page=${page}`) || [];
+      const g = list.find(x => x.files && x.files[SYNC_FILE]);
+      if (g) return g.id;
+      if (list.length < 100) break;
+    }
+    const g = await this.gh("POST", "/gists", {description:"単語カードの同期データ", public:false, files:{[SYNC_FILE]:{content:canon(snapshot())}}});
+    return g.id;
+  },
+  async run(){
+    if (!this.on) return;
+    if (state.view === "session"){ this.touch(); return; }      // wait until the card session ends
+    if (this.running){ this.again = true; return; }
+    clearTimeout(this.timer);
+    if (navigator.onLine === false){ this.set("offline"); return; }
+    this.running = true; this.set("syncing");
+    try {
+      if (!this.cfg.gist){ this.cfg.gist = await this.findGist(); this.save(); }
+      let g;
+      try { g = await this.gh("GET", "/gists/" + this.cfg.gist); }
+      catch(e){
+        if (e.status !== 404) throw e;
+        this.cfg.gist = await this.findGist(); this.save();
+        g = await this.gh("GET", "/gists/" + this.cfg.gist);
+      }
+      const f = g.files && g.files[SYNC_FILE];
+      let remote = null;
+      if (f){
+        const txt = f.truncated ? await (await fetch(f.raw_url, {cache:"no-store"})).text() : f.content;
+        try { remote = JSON.parse(txt || "null"); } catch(e){ remote = null; }
+      }
+      const changed = remote ? mergeIn(remote) : false;
+      const mine = canon(snapshot());
+      if (!remote || mine !== canon(remote)) await this.gh("PATCH", "/gists/" + this.cfg.gist, {files:{[SYNC_FILE]:{content:mine}}});
+      this.cfg.last = Date.now(); this.save();
+      this.set("ok");
+      if (changed && state.view !== "session" && state.view !== "edit") render();
+    } catch(e){
+      if (e.status === 401 || e.status === 403) this.set("error", "トークンが無効か、Gistの読み書き権限がありません。");
+      else if (e.status) this.set("error", `GitHubからエラーが返りました（${e.status}）。`);
+      else this.set("offline");
+    }
+    this.running = false;
+    if (this.again){ this.again = false; this.touch(); }
+  }
+};
+function badgeText(){ return ({syncing:"同期中…", ok:"同期済み", offline:"オフライン", error:"同期エラー"})[Sync.state] || ""; }
+function header(){
+  return `<div class="top"><h1>単語カード</h1>${Sync.on ? `<button class="badge" data-a="import" data-s="${Sync.state}">${badgeText()}</button>` : ""}</div>`;
+}
+function syncStatusText(){
+  const t = Sync.cfg.last ? new Date(Sync.cfg.last) : null;
+  const when = t ? `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}` : "まだありません";
+  const st = ({syncing:"同期中…", ok:"同期済み", offline:"オフラインです。つながったら同期します", error:Sync.err || "同期エラー"})[Sync.state] || "待機中";
+  return `${st}（最終同期：${when}）`;
+}
+function syncSection(){
+  const head = `<p class="label">PCとの同期（GitHub Gist）</p>`;
+  if (!Sync.on) return `<div class="section">${head}
+    <p class="note" style="margin-top:0">単語リストと学習記録を自分のGitHubの非公開Gistに保存し、PCとiPhoneで同じ内容を使えるようにします。</p>
+    <ol class="steps" style="margin-top:8px">
+      <li>GitHubの Settings → Developer settings → Personal access tokens → Fine-grained tokens で「Generate new token」を押す</li>
+      <li>Account permissions の「Gists」を「Read and write」にして作成し、表示されたトークンをコピーする</li>
+      <li>下に貼り付けて「同期を始める」を押す（PCとiPhoneの両方で1回ずつ）</li>
+    </ol>
+    <input class="field" type="password" id="f-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="GitHubのトークン" style="margin-top:8px">
+    ${Sync.err ? `<p class="preview err">${esc(Sync.err)}</p>` : ""}
+    <button class="primary" data-a="sync-setup" style="margin-top:10px">同期を始める</button>
+  </div>`;
+  return `<div class="section">${head}
+    <p class="note" style="margin-top:0" id="sync-status">${esc(syncStatusText())}</p>
+    <button class="ghost" data-a="sync-now">今すぐ同期</button>
+    <button class="ghost danger${state.armed === "sync-off" ? " armed" : ""}" data-a="sync-off">${state.armed === "sync-off" ? "もう一度押すとこの端末の同期を解除します" : "この端末の同期を解除"}</button>
+  </div>`;
+}
+
 /* ---------- events ---------- */
 let armTimer = null;
-function arm(k){ state.armed = k; clearTimeout(armTimer); armTimer = setTimeout(() => { state.armed = null; if (state.view === "import") render(); }, 4000); render(); }
+function arm(k){ state.armed = k; clearTimeout(armTimer); armTimer = setTimeout(() => { state.armed = null; if (state.view === "import" || state.view === "edit") render(); }, 4000); render(); }
 function go(view){ state.view = view; state.armed = null; render(); window.scrollTo(0, 0); }
 
 $app.addEventListener("click", e => {
@@ -683,7 +917,7 @@ $app.addEventListener("click", e => {
     case "ok": known(); break;
     case "ng": unknown(); break;
     case "next": advance(); break;
-    case "quit": state.view = state.sess && state.sess.result.size ? "result" : "home"; render(); window.scrollTo(0, 0); break;
+    case "quit": state.view = state.sess && state.sess.result.size ? "result" : "home"; render(); window.scrollTo(0, 0); Sync.run(); break;
     case "home": state.sess = null; go("home"); break;
     case "list": state.listLimit = 100; go("list"); break;
     case "tab": state.listTab = b.dataset.v; state.listLimit = 100; render(); break;
@@ -695,18 +929,47 @@ $app.addEventListener("click", e => {
     case "commit": {
       const pv = state.importPreview; if (!pv || !pv.size) break;
       const first = !state.words.size;
-      pv.forEach((o, n) => state.words.set(n, o)); saveWords();
+      const now = Date.now();
+      pv.forEach((o, n) => { state.words.set(n, Object.assign({}, o, {u:now})); delete state.dels[n]; }); saveWords();
       if (first){ const ks = [...pv.keys()]; s.from = Math.min(...ks); s.to = Math.min(Math.max(...ks), s.from + 799); saveSettings(); }
       state.importPreview = null; state.importText = "";
       go("home"); break;
     }
+    case "add": openEdit(null, state.view === "list" ? "list" : "home"); break;
+    case "edit": openEdit(+b.dataset.n, b.dataset.back || "list"); break;
+    case "edit-back": if (state.editBack === "add") openEdit(null, "home"); else go(state.editBack); break;
+    case "pos": state.edit.p = b.dataset.v; document.querySelectorAll("#f-pos button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); break;
+    case "say-field": TTS.speak(state.edit && state.edit.w); break;
+    case "save-word": saveWord(); break;
+    case "del-word":
+      if (state.armed !== "del"){ arm("del"); break; }
+      { const n = state.edit.orig; state.armed = null; state.words.delete(n); state.dels[n] = Date.now(); saveWords();
+        state.recent = state.recent.filter(x => x !== n); toast(`No. ${n} を削除しました`);
+        if (state.editBack === "add") openEdit(null, "home"); else go(state.editBack); }
+      break;
+    case "sync-setup": {
+      const t = ((document.getElementById("f-token") || {}).value || "").trim();
+      if (!t){ Sync.err = "トークンを貼り付けてください。"; render(); break; }
+      Sync.cfg = {token:t, gist:"", last:0}; Sync.save(); Sync.err = ""; Sync.state = "syncing";
+      render();
+      Sync.run().then(() => {
+        if (Sync.state === "error"){ const msg = Sync.err; Sync.cfg = {token:"", gist:"", last:0}; Sync.save(); Sync.state = "off"; Sync.err = msg; }
+        if (state.view === "import" || state.view === "home") render();
+      });
+      break;
+    }
+    case "sync-now": Sync.run(); break;
+    case "sync-off":
+      if (state.armed !== "sync-off"){ arm("sync-off"); break; }
+      state.armed = null; clearTimeout(Sync.timer); Sync.cfg = {token:"", gist:"", last:0}; Sync.save(); Sync.state = "off"; Sync.err = ""; render(); break;
     case "export": exportBackup(); break;
     case "import-file": { const f = document.getElementById("backup-file"); if (f) f.click(); break; }
     case "reset":
       if (state.armed !== "reset"){ arm("reset"); break; }
-      state.armed = null; state.prog = {}; saveProg(); render(); break;
+      state.armed = null; state.prog = {}; state.pv = Date.now(); saveProg(); render(); break;
     case "wipe":
       if (state.armed !== "wipe"){ arm("wipe"); break; }
+      { const now = Date.now(); for (const n of state.words.keys()) state.dels[n] = now; }
       state.armed = null; state.words = new Map(); saveWords(); render(); break;
   }
 });
@@ -721,9 +984,21 @@ $app.addEventListener("change", e => {
     saveSettings(); render();
   }
 });
-$app.addEventListener("input", e => { if (e.target.id === "paste") state.importText = e.target.value; });
+$app.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "paste"){ state.importText = t.value; return; }
+  const key = {"f-w":"w", "f-m":"m", "f-num":"num"}[t.id];
+  if (key && state.edit){
+    state.edit[key] = t.value;
+    if (key === "w"){ const d = dupOf(t.value, state.edit.orig), el = document.getElementById("f-dup"); if (el) el.textContent = d ? `同じ単語がNo. ${d}にあります` : ""; }
+  }
+});
 $app.addEventListener("keydown", e => {
   if (e.target.classList && e.target.classList.contains("flash") && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); reveal(); }
+  if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229){          // ignore Enter that confirms Japanese input
+    if (e.target.id === "f-w"){ e.preventDefault(); const m = document.getElementById("f-m"); if (m) m.focus(); }
+    else if (e.target.id === "f-m"){ e.preventDefault(); saveWord(); }
+  }
 });
 document.addEventListener("keydown", e => {
   if (state.view !== "session" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -735,9 +1010,17 @@ document.addEventListener("keydown", e => {
   else if (e.key === "p"){ TTS.speak(state.words.get(cur().n).w); }
 });
 // the 要復習 count changes at midnight: refresh when the app comes back
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.view === "home") render(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible"){
+    if (state.view === "home") render();
+    if (Sync.on && Date.now() - Sync.cfg.last > 15000) Sync.run();
+  } else if (Sync.on && Sync.timer) Sync.run();
+});
+window.addEventListener("online", () => Sync.run());
 
+if (Sync.on) Sync.state = "syncing";
 render();
+Sync.run();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }

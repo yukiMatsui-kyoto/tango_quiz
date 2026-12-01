@@ -1,6 +1,6 @@
 // 単語カード：オフライン用キャッシュ
 // アプリを更新したら CACHE の番号を上げる（次回起動時に新しい版へ切り替わります）
-const CACHE = "tango-v3";
+const CACHE = "tango-v4";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
